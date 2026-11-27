@@ -77,6 +77,10 @@ See [additional PDF examples](docs/examples.md) and the
 - Shows `processing N of TOTAL` and separates per-file output in multi-file
   conversion runs, then finishes with total, succeeded, failed, and applicable
   skipped counts plus concise failure reasons.
+- Reports one timestamped `Active time` line on stderr for the whole command,
+  whether processing one file or a batch. Time spent waiting for input at
+  prompts is excluded. The line appears in normal and verbose runs, including
+  dry runs, failures, and interruptions, but not for help or version output.
 - Records successful replacement outcomes and skips only unchanged files with
   matching identity and processing policy.
 - Detects Ghostscript's successful-but-repaired result. Replacement mode keeps

@@ -127,6 +127,8 @@ fi
 [[ $status -eq 2 ]]
 [[ ! -e $quit_output ]]
 grep -Fq '[q] Quit — stop processing' "$test_dir/quit.log"
+[[ $(grep -Ec '^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\] Active time: [0-9]+\.[0-9]s' \
+    "$test_dir/quit.log") -eq 1 ]]
 if grep -q 'previously processed files remain saved' "$test_dir/quit.log"; then
     printf '%s\n' 'first-file quit unexpectedly claimed prior saved files' >&2
     exit 1

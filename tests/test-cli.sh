@@ -22,6 +22,16 @@ assert_no_terminal_control() {
     fi
 }
 
+assert_active_time_footer() {
+    local path=$1
+    local pattern='^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\] Active time: [0-9]+\.[0-9]s$'
+    if [[ $(grep -Ec "$pattern" "$path") -ne 1 ]] ||
+        ! tail -n 1 "$path" | grep -Eq "$pattern"; then
+        printf 'expected one timestamped Active time footer in %s\n' "$path" >&2
+        return 1
+    fi
+}
+
 mkdir -p "$test_dir/cli" "$test_dir/bin" "$test_dir/input/sub" \
     "$test_dir/other" "$test_dir/empty" "$test_dir/glob-input"
 cp "$project_dir/pdf-slim.sh" "$test_dir/cli/pdf-slim.sh"
@@ -30,8 +40,9 @@ ln -s "$project_dir/tests/fake-gs.sh" "$test_dir/bin/gs"
 cli=$test_dir/cli/pdf-slim.sh
 test_path=$test_dir/bin:$PATH
 
-PATH="$test_path" "$cli" --help >"$test_dir/help-long.out"
-PATH="$test_path" "$cli" -h >"$test_dir/help-short.out"
+PATH="$test_path" "$cli" --help >"$test_dir/help-long.out" 2>"$test_dir/help-long.err"
+PATH="$test_path" "$cli" -h >"$test_dir/help-short.out" 2>"$test_dir/help-short.err"
+[[ ! -s $test_dir/help-long.err && ! -s $test_dir/help-short.err ]]
 cmp "$test_dir/help-long.out" "$test_dir/help-short.out"
 grep -q -- '-h, --help' "$test_dir/help-long.out"
 grep -q -- 'Quality -- choose one approach:' "$test_dir/help-long.out"
@@ -62,7 +73,8 @@ if grep -Eq '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}\]$|^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\]' \
     printf '%s\n' 'help output must not be timestamped' >&2
     exit 1
 fi
-[[ $(PATH="$test_path" "$cli" --version) == 'pdf-slim.sh 1.6.4' ]]
+[[ $(PATH="$test_path" "$cli" --version 2>"$test_dir/version.err") == 'pdf-slim.sh 1.6.4' ]]
+[[ ! -s $test_dir/version.err ]]
 
 if PATH="$test_path" "$cli" >"$test_dir/no-args.out" 2>"$test_dir/no-args.err"; then
     printf '%s\n' 'expected an invocation without arguments to fail' >&2
@@ -72,6 +84,7 @@ fi
 grep -q -- '--input \. --output-dir slimmed' "$test_dir/no-args.err"
 grep -q -- '--input \. --replace' "$test_dir/no-args.err"
 grep -q -- '--help' "$test_dir/no-args.err"
+assert_active_time_footer "$test_dir/no-args.err"
 sed -n '1p' "$test_dir/no-args.err" | \
     grep -Eq '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}\]$'
 sed -n '2p' "$test_dir/no-args.err" | \
@@ -145,7 +158,9 @@ FAKE_GS_MODE=success PATH="$test_path" \
     "$cli" -i "$test_dir/input/one.pdf" -o "$exact_output" \
     >"$test_dir/exact.out" 2>"$test_dir/exact.err"
 [[ -s $exact_output ]]
-[[ ! -s $test_dir/exact.err ]]
+assert_active_time_footer "$test_dir/exact.err"
+[[ $(wc -l <"$test_dir/exact.err") -eq 1 ]]
+! grep -q 'Active time:' "$test_dir/exact.out" || exit 1
 assert_no_terminal_control "$test_dir/exact.out"
 assert_no_terminal_control "$test_dir/exact.err"
 grep -Eq '^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\] processing:' \
@@ -335,7 +350,7 @@ PATH="$test_path" "$cli" --dry-run -i "$test_dir/input/one.pdf" \
     --clean-scan -o "$default_clean_output" \
     >"$test_dir/default-clean.out" 2>"$test_dir/default-clean.err"
 grep -q 'would clean scan (standard):' "$test_dir/default-clean.out"
-[[ ! -s $test_dir/default-clean.err ]]
+assert_active_time_footer "$test_dir/default-clean.err"
 [[ ! -e $default_clean_output ]]
 verbose_output=$test_dir/verbose-output.pdf
 PATH="$test_path" "$cli" --dry-run -v -i "$test_dir/input/one.pdf" \
@@ -350,6 +365,7 @@ grep -q 'PDF quality: scan-clean defaults' "$test_dir/verbose.err"
 grep -q 'metadata: standard (default)' "$test_dir/verbose.err"
 assert_no_terminal_control "$test_dir/verbose.out"
 assert_no_terminal_control "$test_dir/verbose.err"
+assert_active_time_footer "$test_dir/verbose.err"
 if grep -q 'pdf-slim\.sh: verbose:' "$test_dir/verbose.err"; then
     printf '%s\n' 'verbose output unexpectedly repeated its program label' >&2
     exit 1
@@ -423,9 +439,10 @@ mkdir "$skip_dir"
 printf '%200s\n' '%PDF-1.7 skip one' >"$skip_dir/one.pdf"
 printf '%200s\n' '%PDF-1.7 skip two' >"$skip_dir/two.pdf"
 PDF_SLIM_STATE_DIR="$skip_state" FAKE_GS_MODE=success PATH="$test_path" \
-    "$cli" --replace -i "$skip_dir" >"$test_dir/skip-first.out"
+    "$cli" --replace -i "$skip_dir" >"$test_dir/skip-first.out" 2>&1
 grep -Fq 'Summary: 2 files — 2 succeeded, 0 failed' \
     "$test_dir/skip-first.out"
+assert_active_time_footer "$test_dir/skip-first.out"
 grep -Fq 'processing 1 of 2:' "$test_dir/skip-first.out"
 grep -Fq 'processing 2 of 2:' "$test_dir/skip-first.out"
 [[ $(grep -c 'processing [12] of 2:' "$test_dir/skip-first.out") -eq 2 ]]
@@ -466,6 +483,7 @@ grep -Fq 'Summary: 2 files — 0 succeeded, 2 failed' \
     "$test_dir/recovery-batch.out"
 grep -Eq '^  .*/one\.pdf$' "$test_dir/recovery-batch.out"
 grep -Eq '^  .*/two\.pdf$' "$test_dir/recovery-batch.out"
+assert_active_time_footer "$test_dir/recovery-batch.err"
 [[ $(grep -Fc \
     'Ghostscript repaired or ignored errors; manual review is required' \
     "$test_dir/recovery-batch.out") -eq 2 ]]

@@ -302,6 +302,13 @@ The user has approved these decisions:
     but report it as created with a recovery warning. Include these cases in
     batch failure summaries and never add them to replacement history. Do not
     treat unrelated Ghostscript warnings as recovery evidence.
+25. Follow the `contacts-cli` convention for command-wide active time in
+    `pdf-slim.sh`: emit one timestamped `Active time: N.Ns` footer on stderr
+    after operational output and before any closing date line. Apply it to
+    single-file and batch runs, including dry runs, failures, and interruptions;
+    omit it for help and version. Subtract time waiting for terminal input,
+    including incomplete waits on interruption. Do not change stage timing,
+    scan metrics, or the standalone `scan-clean.sh` output.
 
 Implemented options:
 

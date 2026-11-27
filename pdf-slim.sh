@@ -44,6 +44,9 @@ PROGRESS_START_TENTHS=0
 PROGRESS_UPDATER_PID=''
 PROGRESS_CAPTURED_WALL_TIME=''
 PROGRESS_CAPTURED_TENTHS=0
+ACTIVE_TIME_STARTED=''
+ACTIVE_TIME_WAIT_STARTED=''
+ACTIVE_TIME_WAIT_TENTHS=0
 VERBOSE=0
 SOURCE_CHECK_IDENTITY=''
 SOURCE_CHECK_METADATA_CHANGED=0
@@ -151,6 +154,8 @@ Important:
   their duration. Redirected output is never animated. Continuation lines
   remain unprefixed. The local date is printed before the first message and
   again after the last only if it changed.
+  The final Active time line on stderr covers the whole command, excluding
+  time spent waiting for terminal input. Help and version omit this line.
 
 Full documentation:
   https://github.com/stansult/pdf-slim
@@ -382,6 +387,40 @@ finish_operational_output() {
     fi
 }
 
+start_active_time() {
+    progress_capture_monotonic_tenths
+    ACTIVE_TIME_STARTED=$PROGRESS_CAPTURED_TENTHS
+}
+
+start_active_time_wait() {
+    [[ -n $ACTIVE_TIME_STARTED ]] || return 0
+    progress_capture_monotonic_tenths
+    ACTIVE_TIME_WAIT_STARTED=$PROGRESS_CAPTURED_TENTHS
+}
+
+finish_active_time_wait() {
+    local waited
+
+    [[ -n $ACTIVE_TIME_WAIT_STARTED ]] || return 0
+    progress_capture_monotonic_tenths
+    waited=$((PROGRESS_CAPTURED_TENTHS - ACTIVE_TIME_WAIT_STARTED))
+    ACTIVE_TIME_WAIT_STARTED=''
+    (( waited > 0 )) && ACTIVE_TIME_WAIT_TENTHS=$((ACTIVE_TIME_WAIT_TENTHS + waited))
+    return 0
+}
+
+report_active_time() {
+    local active_tenths formatted
+
+    [[ -n $ACTIVE_TIME_STARTED ]] || return 0
+    progress_capture_monotonic_tenths
+    active_tenths=$((PROGRESS_CAPTURED_TENTHS - ACTIVE_TIME_STARTED - ACTIVE_TIME_WAIT_TENTHS))
+    (( active_tenths >= 0 )) || active_tenths=0
+    ACTIVE_TIME_STARTED=''
+    printf -v formatted '%d.%ds' "$((active_tenths / 10))" "$((active_tenths % 10))"
+    operational_message stderr "Active time: $formatted"
+}
+
 error() {
     if (( CAPTURE_FAILURE_REASON )) && [[ -z $CAPTURED_FAILURE_REASON ]]; then
         CAPTURED_FAILURE_REASON=$*
@@ -417,10 +456,12 @@ Scan cleanup cannot preserve selectable/searchable text or vector content. Choos
   [p] Preserve text — continue without scan cleanup; apply all other options
   [q] Quit — stop processing$quit_note"
     while true; do
+        start_active_time_wait
         printf '%s' 'Choice [q]: ' >&2
         if ! IFS= read -r choice; then
             choice=q
         fi
+        finish_active_time_wait
         case $choice in
             c|C)
                 SCAN_CLEAN_ACTION=clean
@@ -2826,6 +2867,13 @@ process_source() {
 
 cleanup_active_candidate() {
     local status=$?
+    trap - EXIT
+    if [[ -n $ACTIVE_TIME_WAIT_STARTED ]]; then
+        finish_active_time_wait
+        if [[ -t 2 ]]; then
+            printf '\n' >&2
+        fi
+    fi
     progress_cancel
     clear_active_files
     if (( METRICS_ACTIVE )); then
@@ -2834,8 +2882,8 @@ cleanup_active_candidate() {
         fi
         finish_performance_metrics "$status"
     fi
+    report_active_time
     finish_operational_output
-    trap - EXIT
     exit "$status"
 }
 
@@ -3041,8 +3089,12 @@ main() {
                 metadata_mode_explicit=1
                 shift
                 ;;
-            -h|--help) usage; return 0 ;;
-            --version) printf '%s %s\n' "$PROGRAM" "$VERSION"; return 0 ;;
+            -h|--help) ACTIVE_TIME_STARTED=''; usage; return 0 ;;
+            --version)
+                ACTIVE_TIME_STARTED=''
+                printf '%s %s\n' "$PROGRAM" "$VERSION"
+                return 0
+                ;;
             --)
                 error "'--' is not supported; use --input PATH"
                 parse_failed=1
@@ -3368,10 +3420,6 @@ main() {
         }
         detect_metrics_machine
     fi
-    trap cleanup_active_candidate EXIT
-    trap 'exit 129' HUP
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
     i=0
     while (( i < ${#sources[@]} )); do
         begin_batch_file_block
@@ -3388,7 +3436,6 @@ main() {
             "${destinations[$i]}" "${source_types[$i]}"; then
             if (( PROCESS_ABORT_REQUESTED )); then
                 CAPTURE_FAILURE_REASON=0
-                trap - EXIT HUP INT TERM
                 return 2
             fi
             source_succeeded=0
@@ -3423,13 +3470,15 @@ main() {
     done
     print_batch_summary "$discovered_count" "$succeeded_count" \
         "$failed_count" "$BATCH_SKIPPED_COUNT"
-    trap - EXIT HUP INT TERM
     (( failures == 0 ))
 }
 
 if [[ ${PDF_SLIM_TESTING:-0} != 1 ]]; then
+    trap cleanup_active_candidate EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    start_active_time
     main "$@"
-    main_status=$?
-    finish_operational_output
-    exit "$main_status"
+    exit "$?"
 fi

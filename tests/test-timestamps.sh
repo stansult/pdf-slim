@@ -115,6 +115,45 @@ reset_operational_output
 verbose 'must remain hidden' 2>"$test_dir/nonverbose.err"
 [[ ! -s $test_dir/nonverbose.err ]]
 
+# Drive the actual timer functions with a clock independent of local time.
+(
+    reset_operational_output
+    # shellcheck disable=SC2329
+    progress_capture_monotonic_tenths() {
+        # Read by the sourced timer functions.
+        # shellcheck disable=SC2034
+        PROGRESS_CAPTURED_TENTHS=$now
+    }
+    now=100
+    start_active_time
+    operational_message stdout 'Summary: 2 files'
+    now=125
+    start_active_time_wait
+    now=180
+    finish_active_time_wait
+    now=182
+    start_active_time_wait
+    now=250
+    finish_active_time_wait
+    now=298
+    # shellcheck disable=SC2329
+    date() {
+        case $1 in
+            +%Y-%m-%d) printf '%s\n' '2026-09-02' ;;
+            +%H:%M:%S) printf '%s\n' '00:00:03' ;;
+        esac
+    }
+    report_active_time
+    report_active_time
+    finish_operational_output
+) >"$test_dir/active.out" 2>&1
+printf '%s\n' \
+    '[2026-09-01]' \
+    '[00:01:12] Summary: 2 files' \
+    '[00:00:03] Active time: 7.5s' \
+    '[2026-09-02]' >"$test_dir/active.expected"
+cmp "$test_dir/active.expected" "$test_dir/active.out"
+
 verify_progress_contract "$test_dir" '2026-09-01'
 
 printf '%s\n' 'timestamp tests passed'

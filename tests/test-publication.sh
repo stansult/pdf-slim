@@ -214,7 +214,7 @@ printf '%1000s\n' '%PDF-1.7 interrupt source' >"$interrupt_pdf"
 interrupt_hash=$(shasum -a 256 "$interrupt_pdf")
 FAKE_GS_MODE=sleep PATH="$test_dir/bin:$PATH" \
     "$project_dir/pdf-slim.sh" --output-dir "$test_dir/interrupt-output" \
-    -i "$interrupt_pdf" >/dev/null 2>&1 &
+    -i "$interrupt_pdf" >/dev/null 2>"$test_dir/interrupt.err" &
 process_id=$!
 sleep 0.2
 kill -TERM "$process_id"
@@ -223,6 +223,8 @@ wait "$process_id"
 interrupt_status=$?
 set -o errexit
 [[ $interrupt_status -eq 143 ]]
+[[ $(grep -Ec '^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\] Active time: [0-9]+\.[0-9]s$' \
+    "$test_dir/interrupt.err") -eq 1 ]]
 [[ $(shasum -a 256 "$interrupt_pdf") == "$interrupt_hash" ]]
 [[ ! -e $test_dir/interrupt-output/interrupt.pdf ]]
 

@@ -84,6 +84,11 @@ macOS when `xattr` is available.
 | `test-scan-clean-tones.sh` | Independently verified gray-, bright-, and blue-cast paper fixtures; adaptive white-point and white-balance guardrails; gray-paper whitening; bright-paper stability; progressive midtone-ink darkening; faint-mark and colored-mark retention. |
 | `test-scan-clean-command.sh` | Standalone image cleanup help and validation; default and all-mode naming; verbose CLI reporting; redirected-output control-code suppression; overwrite behavior; metadata, transparency, background, density, and JPEG quality; directory/glob filtering; metadata-only source churn and real source-change detection; publication races; signal, partial-failure, timeout, and temporary cleanup. |
 
+The PDF active-time footer is checked by `test-timestamps.sh` (prompt-wait
+subtraction, one footer, and midnight ordering), `test-cli.sh` (single-file
+and batch, failures, dry-run/verbose output, and clean help/version output),
+`test-publication.sh` (interruption), and `test-scan-content-choice.sh` (Quit).
+
 ## Test doubles
 
 - `fake-gs.sh` simulates successful, recovery-warning, harmless-warning,
