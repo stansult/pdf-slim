@@ -261,9 +261,9 @@ grep -Fxq "  $vector_pdf" "$test_dir/batch.log"
 grep -Fxq '    scan cleanup requires exactly one image on every page (page 1)' \
     "$test_dir/batch.log"
 awk '
-    /created: .*\/scan\.pdf$/ { after_success = 1; next }
+    /created: scan\.pdf$/ { after_success = 1; next }
     after_success && $0 == "" { after_success = 0; separator = 1; next }
-    separator && /processing 2 of 2: .*\/vector\.pdf$/ { separated_files = 1 }
+    separator && /processing 2 of 2: vector\.pdf$/ { separated_files = 1 }
     /error: scan cleanup requires exactly one image on every page/ {
         after_failure = 1
         next

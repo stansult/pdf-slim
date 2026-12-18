@@ -154,6 +154,11 @@ printf '%s\n' \
     '[2026-09-02]' >"$test_dir/active.expected"
 cmp "$test_dir/active.expected" "$test_dir/active.out"
 
-verify_progress_contract "$test_dir" '2026-09-01'
+(
+    # A real terminal is covered separately; give these mocked renders a width.
+    # shellcheck disable=SC2329
+    stty() { printf '%s\n' '24 80'; }
+    verify_progress_contract "$test_dir" '2026-09-01' $'\r'
+)
 
 printf '%s\n' 'timestamp tests passed'

@@ -141,6 +141,8 @@ Important:
   Quote input glob patterns. Symlinks are skipped.
   Multi-file conversion runs show processing N of TOTAL, separate each file
   with a blank line, and finish with counts plus a concise list of failures.
+  Normal runs use short input names and report created files relative to
+  --output-dir. Use --verbose for full paths.
   When an otherwise eligible scan contains text or visible vector content,
   interactive runs offer to clean and rasterize, preserve text without scan
   cleanup, or quit. Non-interactive runs refuse the affected file safely.
@@ -149,8 +151,9 @@ Important:
   Other output modes save the requested output but still return status 1.
   Primary operational and verbose messages are prefixed with local [HH:MM:SS].
   Verbose detail omits repeated program labels; errors and warnings retain them.
-  Interactive non-verbose runs animate the current foreground stage; after 5
-  seconds they show elapsed time, and stages taking at least 10 seconds report
+  Interactive non-verbose runs animate a short stage label that fits the
+  terminal. After 5 seconds they show elapsed time when space allows.
+  Completed stages taking at least 10 seconds report
   their duration. Redirected output is never animated. Continuation lines
   remain unprefixed. The local date is printed before the first message and
   again after the last only if it changed.
@@ -256,6 +259,28 @@ progress_spinner_frame() {
     esac
 }
 
+# Live labels contain only fixed stage text and validated numeric/mode values.
+# Counting bytes is conservative even when the elapsed separator is UTF-8.
+progress_draw_frame() {
+    local LC_ALL=C
+    local line="[$1] $2 $3" suffix=$4
+    local size columns=''
+
+    if size=$(stty size <&2 2>/dev/null); then
+        IFS=' ' read -r _ columns <<<"$size"
+    fi
+    if [[ $columns =~ ^[1-9][0-9]*$ ]] && (( ${#line} < columns )); then
+        if (( ${#line} + ${#suffix} < columns )); then
+            line=$line$suffix
+        fi
+        # Leave the cursor at the start, including if the window is resized
+        # while this frame is visible. Do not use the terminal's last column.
+        printf '\r\033[2K%s\r' "$line" >&2
+    else
+        printf '\r\033[2K\r' >&2
+    fi
+}
+
 progress_updater() {
     local label=$1
     local start_wall_time=$2
@@ -268,8 +293,7 @@ progress_updater() {
         elapsed_tenths=$(((SECONDS - started_seconds) * 10))
         suffix=$(progress_elapsed_suffix "$elapsed_tenths")
         spinner=$(progress_spinner_frame "$frame")
-        printf '\r\033[2K[%s] %s %s%s' "$start_wall_time" "$spinner" \
-            "$label" "$suffix" >&2
+        progress_draw_frame "$start_wall_time" "$spinner" "$label" "$suffix"
     done
 }
 
@@ -309,8 +333,7 @@ progress_start() {
     PROGRESS_LABEL=$label
     PROGRESS_ACTIVE=1
     spinner=$(progress_spinner_frame 0)
-    printf '\r\033[2K[%s] %s %s' "$PROGRESS_START_WALL_TIME" "$spinner" \
-        "$PROGRESS_LABEL" >&2
+    progress_draw_frame "$PROGRESS_START_WALL_TIME" "$spinner" "$PROGRESS_LABEL" ''
     progress_launch_updater
 }
 
@@ -325,7 +348,7 @@ progress_finish() {
     progress_capture_wall_time
     suffix=$(progress_duration_suffix "$elapsed_tenths")
     printf '\r\033[2K[%s] %s%s\n' "$PROGRESS_CAPTURED_WALL_TIME" \
-        "$PROGRESS_LABEL" "$suffix" >&2
+        "${1:-$PROGRESS_LABEL}" "$suffix" >&2
     OPERATIONAL_LAST_STREAM=stderr
     PROGRESS_ACTIVE=0
     PROGRESS_LABEL=''
@@ -1920,7 +1943,7 @@ clean_scan_pdf() {
     local -a worker_pages=()
 
     verbose "inspecting PDF for safe image-backed cleanup: $source"
-    progress_start "inspecting scan: $source"
+    progress_start 'inspecting scan'
     if (( METRICS_ACTIVE )); then
         METRIC_FAILURE_STAGE=inspection
         stage_start=$SECONDS
@@ -1935,7 +1958,7 @@ clean_scan_pdf() {
         progress_cancel
         return 1
     fi
-    progress_finish
+    progress_finish 'inspected scan'
     SCAN_CLEAN_ACTION=clean
     if (( SCAN_HAS_SEARCHABLE_TEXT || SCAN_HAS_VISIBLE_VECTOR_CONTENT )); then
         if ! prompt_scan_content_action "$source"; then
@@ -1985,7 +2008,7 @@ clean_scan_pdf() {
     fi
     mkdir "$scan_directory/rendered" "$scan_directory/cleaned" \
         "$scan_directory/workers" || return 1
-    progress_start "cleaning $SCAN_PAGE_COUNT $page_word: $source"
+    progress_start "cleaning $SCAN_PAGE_COUNT $page_word"
     while (( next_page <= SCAN_PAGE_COUNT || ${#worker_pids[@]} )); do
         while (( ! failed && next_page <= SCAN_PAGE_COUNT && \
             ${#worker_pids[@]} < jobs )); do
@@ -2042,13 +2065,13 @@ clean_scan_pdf() {
         progress_cancel
         return 1
     fi
-    progress_finish
+    progress_finish "cleaned $SCAN_PAGE_COUNT $page_word"
 
     if (( METRICS_ACTIVE )); then
         METRIC_FAILURE_STAGE=assembly
         stage_start=$SECONDS
     fi
-    progress_start "assembling cleaned PDF: $source"
+    progress_start 'assembling cleaned PDF'
     page=1
     while (( page <= SCAN_PAGE_COUNT )); do
         cleaned=$scan_directory/cleaned/page-$page.png
@@ -2085,7 +2108,7 @@ clean_scan_pdf() {
         error "scan cleanup produced no valid nonempty PDF: $source"
         return 1
     fi
-    progress_finish
+    progress_finish 'assembled PDF'
     if (( METRICS_ACTIVE )); then
         METRIC_ASSEMBLY_SECONDS=$((SECONDS - stage_start))
     fi
@@ -2132,7 +2155,7 @@ clean_image_to_pdf() {
     verbose "PDF image density: ${output_x_dpi}x${output_y_dpi} DPI"
 
     verbose "cleaning raster image ($cleanup_mode): $source"
-    progress_start "cleaning raster image ($cleanup_mode): $source"
+    progress_start "cleaning raster image ($cleanup_mode)"
     run_scan_command 'image scan cleanup' "$source" "$timeout_command" \
         "$timeout_duration" "$scan_clean_command" \
         --input "$source" --output "$cleaned_image" \
@@ -2142,9 +2165,9 @@ clean_image_to_pdf() {
         error "scan cleanup produced no valid image: $source"
         return 1
     fi
-    progress_finish
+    progress_finish 'cleaned raster image'
     verbose "assembling cleaned image as PDF: $source"
-    progress_start "assembling cleaned image as PDF: $source"
+    progress_start 'assembling image as PDF'
     run_scan_command 'cleaned image PDF assembly' "$source" "$timeout_command" \
         "$timeout_duration" "$magick_command" -units PixelsPerInch \
         -density "${output_x_dpi}x${output_y_dpi}" "$cleaned_image" \
@@ -2153,7 +2176,7 @@ clean_image_to_pdf() {
         error "scan cleanup produced no valid nonempty PDF: $source"
         return 1
     fi
-    progress_finish
+    progress_finish 'assembled PDF'
 }
 
 convert_pdf() {
@@ -2482,6 +2505,35 @@ discover_directory() {
     fi
 }
 
+# Use the fewest trailing path components that distinguish this input from
+# every other selected input. Selection and output paths are never changed.
+source_display_name() {
+    local index=$1
+    local canonical=$2
+    local label=${canonical##*/} parent=${canonical%/*}
+    local i collision
+
+    while true; do
+        collision=0
+        for ((i = 0; i < ${#source_keys[@]}; i++)); do
+            if (( i != index )) && [[ ${source_keys[$i]} == */"$label" ]]; then
+                collision=1
+                break
+            fi
+        done
+        if (( ! collision )); then
+            printf '%s' "$label"
+            return
+        fi
+        if [[ -z $parent ]]; then
+            printf '%s' "$canonical"
+            return
+        fi
+        label=${parent##*/}/$label
+        parent=${parent%/*}
+    done
+}
+
 plan_actions() {
     local source relative output_relative destination destination_key
     local existing_source
@@ -2573,6 +2625,11 @@ process_source_core() {
     local timestamp_reference=''
     local scan_directory='' conversion_source=$source
     local original_size candidate_size metrics_stage_start
+    local result_source=${source_label:-$source} result_destination=$destination
+
+    if (( ! VERBOSE )) && [[ $mode == output ]]; then
+        result_destination=${destination#"$output_dir"/}
+    fi
 
     PROCESS_OUTCOME=''
     PROCESS_ARTIFACT=''
@@ -2672,7 +2729,7 @@ process_source_core() {
         fi
     fi
     verbose "optimizing PDF with Ghostscript: $source"
-    progress_start "optimizing PDF: $source"
+    progress_start 'optimizing PDF'
     if (( METRICS_ACTIVE )); then
         METRIC_FAILURE_STAGE=ghostscript
         metrics_stage_start=$SECONDS
@@ -2687,7 +2744,7 @@ process_source_core() {
         clear_active_files
         return 1
     fi
-    progress_finish
+    progress_finish 'optimized PDF'
     if (( METRICS_ACTIVE )); then
         METRIC_GHOSTSCRIPT_SECONDS=$((SECONDS - metrics_stage_start))
         METRIC_OUTPUT_BYTES=$(file_size "$candidate" 2>/dev/null || printf '%s' '-')
@@ -2766,7 +2823,7 @@ process_source_core() {
         verbose "size comparison: source $original_size bytes; candidate $candidate_size bytes"
         if (( candidate_size >= original_size )); then
             operational_message stdout \
-                "kept original (converted file was not smaller): $source"
+                "kept original (converted file was not smaller): $result_source"
             PROCESS_OUTCOME='kept-not-smaller'
             clear_active_files
             return 0
@@ -2830,7 +2887,7 @@ process_source_core() {
     ACTIVE_METADATA_REFERENCE=''
     PROCESS_SAVED_OUTPUT=1
     if [[ $mode == replace ]]; then
-        operational_message stdout "replaced: $source"
+        operational_message stdout "replaced: $result_source"
         PROCESS_OUTCOME='replaced'
     elif (( GHOSTSCRIPT_RECOVERY_DETECTED )); then
         PROCESS_ARTIFACT=$destination
@@ -2842,7 +2899,7 @@ process_source_core() {
         fi
         return 1
     else
-        operational_message stdout "created: $destination"
+        operational_message stdout "created: $result_destination"
     fi
 }
 
@@ -2927,7 +2984,7 @@ main() {
     local pdftocairo_command scan_clean_command
     local failures=0 i needs_pdf_scan_tools=0
     local discovered_count=0 succeeded_count=0 failed_count=0
-    local source_succeeded
+    local source_succeeded source_label
     ACTIVE_CANDIDATE=''
     ACTIVE_METADATA_REFERENCE=''
     ACTIVE_SCAN_DIRECTORY=''
@@ -3423,11 +3480,16 @@ main() {
     i=0
     while (( i < ${#sources[@]} )); do
         begin_batch_file_block
+        if (( VERBOSE )); then
+            source_label=${sources[$i]}
+        else
+            source_label=$(source_display_name "$i" "${source_keys[$i]}")
+        fi
         if (( ${#sources[@]} > 1 )); then
             operational_message stdout \
-                "processing $((i + 1)) of ${#sources[@]}: ${sources[$i]}"
+                "processing $((i + 1)) of ${#sources[@]}: $source_label"
         else
-            operational_message stdout "processing: ${sources[$i]}"
+            operational_message stdout "processing: $source_label"
         fi
         CAPTURE_FAILURE_REASON=1
         CAPTURED_FAILURE_REASON=''

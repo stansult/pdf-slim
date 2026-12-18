@@ -71,12 +71,17 @@ See [additional PDF examples](docs/examples.md) and the
 - Supports dry-run planning, configurable quality, grayscale conversion,
   metadata policies, per-file timeouts, and timestamped verbose diagnostics
   without repetitive labels; errors and warnings remain explicitly identified.
-- Shows the current foreground stage with a spinner in interactive non-verbose
-  runs, adding elapsed time after five seconds and a final duration for stages
-  taking at least ten seconds. Redirected output remains free of animation.
+- Shows short stage labels with a spinner in interactive non-verbose runs.
+  Each frame fits the current terminal width: elapsed time appears after five
+  seconds when there is room, and animation pauses if the label cannot fit.
+  Completed stages taking at least ten seconds show a duration. Redirected
+  output remains free of animation.
 - Shows `processing N of TOTAL` and separates per-file output in multi-file
   conversion runs, then finishes with total, succeeded, failed, and applicable
   skipped counts plus concise failure reasons.
+- Normal processing headings show the filename, adding parent folders only to
+  distinguish duplicate names. Successful `--output-dir` results show the path
+  relative to that directory. Verbose output and errors retain full path details.
 - Reports one timestamped `Active time` line on stderr for the whole command,
   whether processing one file or a batch. Time spent waiting for input at
   prompts is excluded. The line appears in normal and verbose runs, including

@@ -20,7 +20,7 @@ run_tty_check() {
     expect <<EXPECT >"$output_path"
 log_user 1
 set timeout 5
-spawn "$runner_path" "$testing_name" "$script_path"
+spawn -noecho sh -c {stty rows 24 cols 80; exec "\$@"} sh "$runner_path" "$testing_name" "$script_path"
 expect eof
 catch wait result
 exit [lindex \$result 3]
@@ -36,5 +36,45 @@ run_tty_check "$project_dir/pdf-slim.sh" PDF_SLIM_TESTING \
     "$test_dir/pdf-slim.out"
 run_tty_check "$project_dir/scan-clean.sh" SCAN_CLEAN_TESTING \
     "$test_dir/scan-clean.out"
+
+PROJECT_DIR=$project_dir expect <<'EXPECT'
+log_user 0
+set timeout 5
+proc resize {pty columns} {
+    exec stty -echo rows 24 cols $columns < $pty 2>@stderr
+    if {[exec stty size < $pty 2>@stderr] ne "24 $columns"} {
+        error "test PTY did not resize to $columns columns"
+    }
+}
+proc expect_frame {pattern description} {
+    global spawn_id
+    expect {
+        -re $pattern { return }
+        timeout { error "missing $description" }
+        eof { error "process exited while waiting for $description" }
+    }
+}
+spawn -noecho $env(PROJECT_DIR)/tests/progress-tty-runner.sh \
+    PDF_SLIM_TESTING $env(PROJECT_DIR)/pdf-slim.sh resize
+set pty $spawn_out(slave,name)
+set prefix {\r\x1b\[2K}
+set frame {\[[0-9:]+\] [|/\\-] interactive progress check}
+resize $pty 80
+send "\r"
+expect_frame "$prefix$frame \[^\r\]*elapsed \[0-9\]+s\r" {wide frame with elapsed time}
+resize $pty 41
+expect_frame "$prefix$frame\r" {frame without elapsed time after narrowing}
+resize $pty 20
+expect_frame "$prefix\r" {cleared frame while too narrow}
+resize $pty 80
+expect_frame "$prefix$frame \[^\r\]*elapsed \[0-9\]+s\r" {resumed wide frame}
+send "\r"
+expect_frame {\[[0-9:]+\] interactive progress check(\r|\n)} {final stage line}
+expect {
+    eof {}
+    timeout { error "stage runner did not exit" }
+}
+exit [lindex [wait] 3]
+EXPECT
 
 printf '%s\n' 'interactive progress tests passed'

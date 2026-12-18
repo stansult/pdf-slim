@@ -309,6 +309,13 @@ The user has approved these decisions:
     omit it for help and version. Subtract time waiting for terminal input,
     including incomplete waits on interruption. Do not change stage timing,
     scan metrics, or the standalone `scan-clean.sh` output.
+26. In `pdf-slim.sh`, keep live progress labels path-free. Check terminal
+    width on each redraw, leave the last column unused, omit the elapsed
+    suffix when necessary, and pause the animation if the base frame cannot
+    fit. Normal processing headings use the shortest distinct input path
+    suffix; successful output-directory results show the path relative to
+    the output directory. Preserve verbose path detail, full diagnostics,
+    dry-run paths, and exact-file destinations. Leave `scan-clean.sh` unchanged.
 
 Implemented options:
 

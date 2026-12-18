@@ -62,7 +62,7 @@ grep -q -- 'For image output, use scan-clean.sh.' "$test_dir/help-long.out"
 grep -q -- 'NAME-recovered\[-N\]\.pdf' "$test_dir/help-long.out"
 grep -q -- 'Other output modes save the requested output but still return status 1' \
     "$test_dir/help-long.out"
-grep -q -- 'Interactive non-verbose runs animate the current foreground stage' \
+grep -q -- 'Interactive non-verbose runs animate a short stage label' \
     "$test_dir/help-long.out"
 grep -q -- 'Redirected output is never animated' "$test_dir/help-long.out"
 grep -q -- '-i scan.jpg -o scan-cleaned.pdf --clean-scan standard' \
@@ -172,6 +172,40 @@ if grep -q 'Summary:' "$test_dir/exact.out"; then
     exit 1
 fi
 [[ ! -e $test_dir/cli/processed_pdfs.log ]]
+
+short_input=$test_dir/short-input
+short_output=$test_dir/short-output
+for path in left/forms right/forms archive; do
+    mkdir -p "$short_input/$path"
+    cp "$test_dir/input/one.pdf" "$short_input/$path/report.pdf"
+done
+cp "$test_dir/input/one.pdf" "$short_input/cover.pdf"
+FAKE_GS_MODE=success PATH="$test_path" "$cli" -i "$short_input" \
+    --recursive --output-dir "$short_output" \
+    >"$test_dir/short.out" 2>"$test_dir/short.err"
+for label in left/forms/report.pdf right/forms/report.pdf archive/report.pdf cover.pdf; do
+    [[ -s $short_output/$label ]]
+    grep -Fq "created: $label" "$test_dir/short.out"
+    awk -v label="$label" '
+        /processing [0-9]+ of [0-9]+: / {
+            sub(/^.*processing [0-9]+ of [0-9]+: /, "")
+            if ($0 == label) found = 1
+        }
+        END { exit !found }
+    ' "$test_dir/short.out" || {
+        printf 'expected short processing label: %s\n' "$label" >&2
+        exit 1
+    }
+done
+if grep -Fq "$test_dir" "$test_dir/short.out"; then
+    printf '%s\n' 'normal output unexpectedly repeated absolute paths' >&2
+    exit 1
+fi
+FAKE_GS_MODE=success PATH="$test_path" "$cli" -v \
+    -i "$short_input/cover.pdf" --output-dir "$test_dir/verbose-short" \
+    >"$test_dir/verbose-short.out" 2>"$test_dir/verbose-short.err"
+grep -Fq "processing: $short_input/cover.pdf" "$test_dir/verbose-short.out"
+grep -Fq "created: $test_dir/verbose-short/cover.pdf" "$test_dir/verbose-short.out"
 
 exact_dry_output=$test_dir/exact-dry-output.pdf
 exact_dry_args=$test_dir/exact-dry-args

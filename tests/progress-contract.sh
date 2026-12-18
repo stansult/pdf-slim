@@ -7,6 +7,7 @@
 verify_progress_contract() {
     local test_dir=$1
     local expected_date=$2
+    local first_frame_end=${3:-}
     local progress_pid
     local progress_launch_definition
 
@@ -52,7 +53,7 @@ verify_progress_contract() {
     } 2>"$test_dir/progress.err"
     {
         printf '[%s]\n' "$expected_date"
-        printf '\r\033[2K[14:07:03] | optimizing document'
+        printf '\r\033[2K[14:07:03] | optimizing document%s' "$first_frame_end"
         printf '\r\033[2K[13:59:59] optimizing document (took 12.3s)\n'
     } >"$test_dir/progress.expected"
     cmp "$test_dir/progress.expected" "$test_dir/progress.err"

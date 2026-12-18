@@ -71,7 +71,7 @@ macOS when `xattr` is available.
 | `test-performance-metrics.sh` | Versioned private TSV creation; deterministic concurrent appends; permissions and lock cleanup; malformed-file refusal; anonymous failure records; one-warning behavior; metrics/product-status isolation; exclusion of non-concurrent modes. |
 | `test-timestamps.sh` | PDF-command date and time prefixes, same-day completion, midnight rollover, unprefixed multiline continuations, labeled errors and warnings, prefix-free verbose-message gating, progress thresholds, fixed start timestamps, monotonic durations across wall-clock changes, redirection suppression, and updater cleanup. |
 | `test-scan-clean-timestamps.sh` | Standalone cleanup date and time prefixes, same-day completion, midnight rollover, unprefixed multiline continuations, labeled errors and warnings, prefix-free verbose-message gating, progress thresholds, fixed start timestamps, monotonic durations across wall-clock changes, redirection suppression, and updater cleanup. |
-| `test-progress-tty.sh` | Real pseudo-terminal detection and animated foreground-stage output for both commands. |
+| `test-progress-tty.sh` | Real pseudo-terminal detection and animation for both commands; PDF live resize drops the elapsed suffix, pauses when too narrow, and resumes when widened. |
 | `test-cli.sh` | Help, version, parameterless guidance, option validation, quoted globs, unusual filenames, dry runs, recursive and nonrecursive traversal, symlink refusal, output conflicts and collisions, quality controls, default scan-clean mode, verbose CLI reporting, redirected-output control-code suppression, exact-file publication, multi-file progress, success/skipped summaries, and recovered-output failure summaries. |
 | `test-real-gs.sh` | Real Ghostscript output for all three quality presets in color and grayscale, detailed quality controls, verbose conversion stages, exact output, and smaller-file replacement; every result is parsed again by Ghostscript. |
 | `test-scan-inspection.sh` | Focused PDF scan-cleanup acceptance of a structurally associated soft mask; searchable-text and residual-vector detection; and refusal guards for invalid page counts, encryption, forms, JavaScript, geometry, attachments, links, named destinations, image type/count/DPI, and orphaned or mismatched masks. |
@@ -88,6 +88,8 @@ The PDF active-time footer is checked by `test-timestamps.sh` (prompt-wait
 subtraction, one footer, and midnight ordering), `test-cli.sh` (single-file
 and batch, failures, dry-run/verbose output, and clean help/version output),
 `test-publication.sh` (interruption), and `test-scan-content-choice.sh` (Quit).
+The PDF CLI checks also verify short input headings for duplicate basenames,
+output-directory-relative result paths, and unchanged verbose path details.
 
 ## Test doubles
 
