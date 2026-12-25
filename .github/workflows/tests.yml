@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 15
 
     steps:
@@ -25,23 +25,50 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verify macOS Bash 3.2
+        run: |
+          /bin/bash --version | head -n 1
+          if ! /bin/bash -c '[[ ${BASH_VERSINFO[0]} == 3 && ${BASH_VERSINFO[1]} == 2 ]]'; then
+            echo '::error::The full suite must run with macOS Bash 3.2.'
+            exit 1
+          fi
+
       - name: Install dependencies
         run: |
-          brew install ghostscript imagemagick poppler coreutils shellcheck
+          brew install ghostscript imagemagick poppler coreutils
           command -v expect >/dev/null || brew install expect
+
+      - name: Install pinned ShellCheck binary
+        shell: bash
+        env:
+          SHELLCHECK_VERSION: v0.12.0
+          SHELLCHECK_SHA256: c014f7e5f766d68c9ce6f2cd322f8c2b7e531dc7ad7f008b30ec76b6d606a307
+        run: |
+          install_dir=$(mktemp -d "$RUNNER_TEMP/pdf-slim-shellcheck.XXXXXX")
+          archive="shellcheck-$SHELLCHECK_VERSION.darwin.aarch64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$install_dir/$archive" \
+            "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/$archive"
+          printf '%s  %s\n' "$SHELLCHECK_SHA256" "$install_dir/$archive" | shasum -a 256 -c -
+          tar -xzf "$install_dir/$archive" -C "$install_dir"
+          test -x "$install_dir/shellcheck-$SHELLCHECK_VERSION/shellcheck"
+          printf '%s\n' "$install_dir/shellcheck-$SHELLCHECK_VERSION" >> "$GITHUB_PATH"
 
       - name: Report tool versions
         run: |
-          bash --version | head -n 1
           gs --version
           magick --version | head -n 1
           pdfinfo -v 2>&1 | head -n 1
           gtimeout --version | head -n 1
           expect -v
+          xmllint --version
           shellcheck --version | head -n 2
 
       - name: Check shell syntax
-        run: /bin/bash -n pdf-slim.sh scan-clean.sh tests/*.sh
+        run: |
+          for script in pdf-slim.sh scan-clean.sh tests/*.sh; do
+            /bin/bash -n "$script"
+          done
 
       - name: Run ShellCheck
         run: shellcheck pdf-slim.sh scan-clean.sh tests/*.sh

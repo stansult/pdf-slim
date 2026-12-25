@@ -30,13 +30,20 @@ Before committing executable or test changes, also run syntax checks and
 ShellCheck:
 
 ```bash
-bash -n pdf-slim.sh scan-clean.sh tests/*.sh
-shellcheck pdf-slim.sh scan-clean.sh tests/*.sh
+(
+  for script in pdf-slim.sh scan-clean.sh tests/*.sh; do
+    /bin/bash -n "$script" || exit
+  done
+) && shellcheck pdf-slim.sh scan-clean.sh tests/*.sh
 ```
 
-GitHub Actions runs these syntax, ShellCheck, and complete-suite checks under
-the macOS-provided Bash 3.2 on a pinned macOS runner for every push to `master`
-and every pull request. The workflow can also be started manually from GitHub.
+GitHub Actions runs these checks on the Apple Silicon `macos-15` runner for
+pushes to `master`, pull requests, and manual runs. The workflow verifies that
+`/bin/bash` is Bash 3.2 and uses it for syntax checks and the full suite.
+Homebrew supplies Ghostscript, ImageMagick, Poppler, and GNU coreutils, plus
+Expect if the runner lacks it. ShellCheck comes from a pinned upstream ARM64
+binary; update its version and SHA-256 together in
+[the workflow](../.github/workflows/tests.yml).
 Subjective visual-quality and performance comparisons remain manual.
 
 ## Requirements

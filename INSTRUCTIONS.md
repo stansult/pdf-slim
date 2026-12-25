@@ -498,8 +498,11 @@ test changes:
 
 ```bash
 ./tests/run.sh
-bash -n pdf-slim.sh scan-clean.sh tests/*.sh
-shellcheck pdf-slim.sh scan-clean.sh tests/*.sh
+(
+  for script in pdf-slim.sh scan-clean.sh tests/*.sh; do
+    /bin/bash -n "$script" || exit
+  done
+) && shellcheck pdf-slim.sh scan-clean.sh tests/*.sh
 ```
 
 ShellCheck is installed in the last observed environment. Do not install or
@@ -507,10 +510,10 @@ upgrade dependencies without approval. Keep `README.md`, focused documents,
 and both commands' usage text aligned with behavior. `tests/README.md` is the
 detailed test-suite reference.
 
-`.github/workflows/tests.yml` runs the static checks and complete suite under
-the macOS-provided Bash 3.2 on a pinned macOS runner for pushes to `master`,
-pull requests, and manual runs. It uses read-only repository permissions and
-deliberately excludes subjective visual-quality and performance comparisons.
+The [test-suite guide](tests/README.md#running-tests) documents the GitHub
+Actions runner, Bash 3.2 check, and dependency sources. The workflow uses
+read-only repository permissions and excludes subjective visual-quality and
+performance comparisons.
 
 ## Deferred work
 
