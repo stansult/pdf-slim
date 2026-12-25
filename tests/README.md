@@ -37,7 +37,7 @@ ShellCheck:
 ) && shellcheck pdf-slim.sh scan-clean.sh tests/*.sh
 ```
 
-GitHub Actions runs these checks on the Apple Silicon `macos-15` runner for
+GitHub Actions runs these checks on the Apple Silicon `macos-26` runner for
 pushes to `master`, pull requests, and manual runs. The workflow verifies that
 `/bin/bash` is Bash 3.2 and uses it for syntax checks and the full suite.
 Homebrew supplies Ghostscript, ImageMagick, Poppler, and GNU coreutils, plus
