@@ -12,12 +12,36 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 export PDF_SLIM_STATE_DIR=$test_dir/state
 
-for command_name in gs magick pdfinfo pdfimages pdftotext pdfdetach pdftocairo; do
-    command -v "$command_name" >/dev/null 2>&1 || {
+if command -v timeout >/dev/null 2>&1; then
+    timeout_name='timeout'
+else
+    timeout_name='gtimeout'
+fi
+scan_tools=("$timeout_name" gs magick pdfinfo pdfimages pdftotext pdfdetach pdftocairo)
+
+# Keep the real prerequisites available without exposing any installed
+# scan-clean.sh, regardless of where the package manager puts its binaries.
+prerequisite_bin=$test_dir/prerequisite-bin
+mkdir "$prerequisite_bin"
+missing_engine_path=$prerequisite_bin:/usr/bin:/bin
+for command_name in "${scan_tools[@]}"; do
+    executable=$(command -v "$command_name") || {
         printf 'delegation test requires %s\n' "$command_name" >&2
         exit 1
     }
+    executable=$(realpath -- "$executable")
+    ln -s -- "$executable" "$prerequisite_bin/$command_name"
+    if [[ ! -x $prerequisite_bin/$command_name ||
+        $(PATH="$missing_engine_path" command -v "$command_name") != \
+            "$prerequisite_bin/$command_name" ]]; then
+        printf 'missing-engine fixture does not expose %s\n' "$command_name" >&2
+        exit 1
+    fi
 done
+if PATH="$missing_engine_path" command -v scan-clean.sh; then
+    printf '%s\n' 'missing-engine fixture unexpectedly exposes scan-clean.sh' >&2
+    exit 1
+fi
 
 mkdir "$test_dir/sibling" "$test_dir/path-bin" "$test_dir/tmp"
 cp "$project_dir/pdf-slim.sh" "$test_dir/sibling/pdf-slim.sh"
@@ -40,7 +64,7 @@ mv "$test_dir/sibling/scan-clean.sh" "$test_dir/sibling/scan-clean.saved"
 resolved=$(PATH="$test_dir/path-bin:$PATH" \
     find_scan_clean_command "$test_dir/sibling/pdf-slim.sh")
 [[ $resolved == "$(realpath -- "$test_dir/path-bin/scan-clean.sh")" ]]
-if PATH=/usr/bin:/bin find_scan_clean_command \
+if PATH="$missing_engine_path" find_scan_clean_command \
     "$test_dir/sibling/pdf-slim.sh" >/dev/null 2>&1; then
     printf '%s\n' 'expected scan-clean discovery without sibling or PATH command to fail' >&2
     exit 1
@@ -114,7 +138,7 @@ PATH="$test_dir/path-bin:$PATH" \
 grep -Fx -- 'standard' "$test_dir/fallback-args" >/dev/null
 
 missing_output=$test_dir/missing.pdf
-if PATH=/usr/local/bin:/usr/bin:/bin \
+if PATH="$missing_engine_path" \
     "$test_dir/fallback/pdf-slim.sh" --input "$scan_pdf" \
     --output "$missing_output" --clean-scan standard \
     --preserve-metadata none >/dev/null 2>"$test_dir/missing.err"; then
@@ -122,7 +146,11 @@ if PATH=/usr/local/bin:/usr/bin:/bin \
     exit 1
 fi
 [[ ! -e $missing_output ]]
-grep -q 'no executable sibling or PATH command was found' \
-    "$test_dir/missing.err"
+if ! grep -q 'no executable sibling or PATH command was found' \
+    "$test_dir/missing.err"; then
+    printf '%s\n' 'expected the CLI to report the missing scan-clean.sh engine' >&2
+    sed -n '1,12p' "$test_dir/missing.err" >&2
+    exit 1
+fi
 
 printf '%s\n' 'scan-clean delegation tests passed'
