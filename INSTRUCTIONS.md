@@ -316,6 +316,10 @@ The user has approved these decisions:
     suffix; successful output-directory results show the path relative to
     the output directory. Preserve verbose path detail, full diagnostics,
     dry-run paths, and exact-file destinations. Leave `scan-clean.sh` unchanged.
+27. Preserve the embedded title when rebuilding a PDF with `--clean-scan`.
+    Prefer the PDF Info title, fall back to XMP, and leave untitled inputs
+    untitled. Do not expose the intermediate filename or extend the
+    filesystem metadata policy to other embedded PDF metadata.
 
 Implemented options:
 

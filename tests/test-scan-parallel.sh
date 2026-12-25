@@ -129,6 +129,10 @@ inspect_scan_pdf() {
     done
 }
 
+# This harness supplies synthetic geometry and images, not a parseable PDF.
+# Real title extraction is covered separately by test-pdf-title.sh.
+prepare_scan_pdf_title() { return 0; }
+
 source_pdf=$test_dir/source.pdf
 printf 'source\n' >"$source_pdf"
 scan_directory=$test_dir/scan

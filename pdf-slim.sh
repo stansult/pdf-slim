@@ -149,6 +149,8 @@ Important:
   If Ghostscript reports repairing or ignoring PDF errors, --replace keeps the
   original and saves a collision-safe NAME-recovered[-N].pdf for review.
   Other output modes save the requested output but still return status 1.
+  Scan cleanup preserves a PDF's embedded title. --preserve-metadata controls
+  filesystem metadata, not the embedded title.
   Primary operational and verbose messages are prefixed with local [HH:MM:SS].
   Verbose detail omits repeated program labels; errors and warnings retain them.
   Interactive non-verbose runs animate a short stage label that fits the
@@ -1915,6 +1917,87 @@ inspect_scan_pdf() {
     SCAN_PAGE_COUNT=$pages
 }
 
+# Prefer the PDF Info title; use the XMP default title if Info has none.
+# Keep embedded title bytes out of the shell's command language: Ghostscript
+# reads the Info string as hex, and the XMP fallback is encoded as UTF-16BE.
+prepare_scan_pdf_title() {
+    local source=$1 scan_directory=$2 timeout_command=$3 timeout_duration=$4
+    local gs_command=$5 pdfinfo_command=$6
+    local original link title_hex xmp xml_command title query
+    local dc_title='local-name()="title" and namespace-uri()="http://purl.org/dc/elements/1.1/"'
+
+    original=$(realpath -- "$source") || {
+        error "could not resolve original PDF to read its title: $source"
+        return 1
+    }
+    # Use a controlled Ghostscript allowlist entry, independent of characters
+    # in the original path (such as the file permission list separator).
+    link=$scan_directory/title-source.pdf
+    ln -s -- "$original" "$link" || {
+        error "could not prepare original PDF for title inspection: $source"
+        return 1
+    }
+    run_scan_command 'PDF title inspection' "$source" "$timeout_command" \
+        "$timeout_duration" "$gs_command" -q -dBATCH -dNOPAUSE -dSAFER \
+        -dNODISPLAY -dPDFSTOPONERROR "--permit-file-read=$link" \
+        "-sPDFSlimTitleSource=$link" -c '
+            PDFSlimTitleSource (r) file runpdfbegin
+            PDFInfo /Title known {
+                PDFInfo /Title get dup type /stringtype eq {
+                    (%stdout) (w) file exch writehexstring
+                } { pop } ifelse
+            } if
+            runpdfend' || return 1
+    title_hex=$SCAN_COMMAND_OUTPUT
+    if [[ -z $title_hex || $title_hex == feff || $title_hex == efbbbf ]]; then
+        title_hex=''
+        run_scan_command 'PDF XMP title inspection' "$source" "$timeout_command" \
+            "$timeout_duration" "$pdfinfo_command" -meta "$source" || return 1
+        xmp=$SCAN_COMMAND_OUTPUT
+        if [[ -n $xmp ]]; then
+            xml_command=$(find_command xmllint) || {
+                error "xmllint is required to check XMP for a PDF without an Info title: $source"
+                return 1
+            }
+            for query in \
+                "string((//*[$dc_title]/*/*[@xml:lang='x-default'])[1])" \
+                "string((//*[$dc_title]/*/* | //*[$dc_title and not(*)] | //@*[$dc_title])[1])"
+            do
+                # Protect final newlines in a title from command substitution;
+                # remove only xmllint's own newline and the sentinel.
+                title=$("$timeout_command" -- "$timeout_duration" "$xml_command" \
+                    --nonet --xpath "$query" - <<<"$xmp" 2>/dev/null && printf '.') || {
+                    error "could not read the original PDF's XMP title: $source"
+                    return 1
+                }
+                title=${title%.}
+                title=${title%$'\n'}
+                [[ -z $title ]] || break
+            done
+            if [[ -n $title ]]; then
+                title_hex=$(set -o pipefail
+                    printf '%s' "$title" | iconv -f UTF-8 -t UTF-16BE | \
+                        od -An -v -tx1 | LC_ALL=C tr -d '[:space:]'
+                ) || {
+                    error "could not encode the original PDF's XMP title: $source"
+                    return 1
+                }
+                title_hex=feff$title_hex
+            fi
+        fi
+    fi
+    [[ -n $title_hex ]] || return 0
+    if [[ ! $title_hex =~ ^([0-9A-Fa-f][0-9A-Fa-f])+$ ]]; then
+        error "invalid data while reading the original PDF title: $source"
+        return 1
+    fi
+    printf '[ /Title <%s> /DOCINFO pdfmark\n' "$title_hex" \
+        >"$scan_directory/title.pdfmark" || {
+        error "could not prepare the original PDF title: $source"
+        return 1
+    }
+}
+
 clean_scan_pdf() {
     local source=$1
     local cleaned_pdf=$2
@@ -1984,6 +2067,8 @@ clean_scan_pdf() {
                 ;;
         esac
     fi
+    prepare_scan_pdf_title "$source" "$scan_directory" "$timeout_command" \
+        "$timeout_duration" "$gs_command" "$pdfinfo_command" || return 1
     if (( METRICS_ACTIVE )); then
         METRIC_INSPECTION_SECONDS=$((SECONDS - stage_start))
         collect_scan_shape_metrics
@@ -2189,6 +2274,7 @@ convert_pdf() {
     local quality=$7
     local max_dpi=${8:-}
     local jpeg_recompress=${9:-}
+    local title_pdfmark=${10:-}
     local output status
     local distiller_params=''
     local qfactor
@@ -2308,10 +2394,22 @@ convert_pdf() {
             ;;
     esac
     gs_args+=("-sOutputFile=$candidate")
+    if [[ -n $title_pdfmark && ! -f $title_pdfmark ]]; then
+        # Without an explicit title pdfwrite synthesizes an 'Untitled' XMP
+        # title, even if the Info title is missing.
+        gs_args+=(-dOmitXMP)
+    fi
     if [[ -n $distiller_params ]]; then
         gs_args+=(-c "$distiller_params")
     fi
     gs_args+=(-f "$source")
+    if [[ -n $title_pdfmark ]]; then
+        if [[ -f $title_pdfmark ]]; then
+            gs_args+=(-f "$title_pdfmark")
+        else
+            gs_args+=(-c '[ /Title null /DOCINFO pdfmark')
+        fi
+    fi
 
     output=$("$timeout_command" -- "$timeout_duration" \
         "$gs_command" "${gs_args[@]}" 2>&1)
@@ -2624,6 +2722,7 @@ process_source_core() {
     local source_content_before source_fingerprint
     local timestamp_reference=''
     local scan_directory='' conversion_source=$source
+    local title_pdfmark=''
     local original_size candidate_size metrics_stage_start
     local result_source=${source_label:-$source} result_destination=$destination
 
@@ -2726,6 +2825,8 @@ process_source_core() {
             }
             scan_directory=''
             ACTIVE_SCAN_DIRECTORY=''
+        elif [[ $source_type == pdf ]]; then
+            title_pdfmark=$scan_directory/title.pdfmark
         fi
     fi
     verbose "optimizing PDF with Ghostscript: $source"
@@ -2736,7 +2837,7 @@ process_source_core() {
     fi
     if ! convert_pdf "$conversion_source" "$candidate" "$timeout_command" \
         "$gs_command" "$timeout_duration" "$grayscale" "$quality" \
-        "$max_dpi" "$jpeg_recompress"; then
+        "$max_dpi" "$jpeg_recompress" "$title_pdfmark"; then
         if (( METRICS_ACTIVE )); then
             METRIC_GHOSTSCRIPT_SECONDS=$((SECONDS - metrics_stage_start))
         fi

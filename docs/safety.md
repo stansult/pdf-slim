@@ -84,6 +84,12 @@ result to replace the searchable original under the normal replacement checks.
 
 ## Metadata policies
 
+Scan cleanup of a PDF preserves its embedded title. It uses the PDF Info
+title when present, otherwise the default XMP title (or the first available
+XMP title). If neither exists, the final PDF has no embedded title. This is
+independent of the filesystem metadata policy and does not copy other
+embedded document metadata.
+
 Metadata preservation is strict: if selected metadata cannot be preserved, the
 candidate is discarded. Policies are:
 

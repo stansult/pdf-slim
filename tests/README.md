@@ -51,6 +51,7 @@ commands themselves:
   `pdftotext`, `pdfdetach`, and `pdftocairo`.
 - GNU `timeout`, available as either `timeout` or `gtimeout`.
 - Expect (`expect`) for interactive choice coverage.
+- `xmllint` for XMP-only PDF title coverage.
 - One SHA-256 provider: `shasum`, `sha256sum`, or `openssl`.
 - `realpath` and the standard macOS command-line tools.
 - ShellCheck for the separate lint command above.
@@ -76,6 +77,7 @@ macOS when `xattr` is available.
 | `test-real-gs.sh` | Real Ghostscript output for all three quality presets in color and grayscale, detailed quality controls, verbose conversion stages, exact output, and smaller-file replacement; every result is parsed again by Ghostscript. |
 | `test-scan-inspection.sh` | Focused PDF scan-cleanup acceptance of a structurally associated soft mask; searchable-text and residual-vector detection; and refusal guards for invalid page counts, encryption, forms, JavaScript, geometry, attachments, links, named destinations, image type/count/DPI, and orphaned or mismatched masks. |
 | `test-scan-content-choice.sh` | Independently constructed image-plus-text PDF; safe non-interactive refusal; interactive clean, preserve, and default-Quit choices; text retention/removal; and conditional prior-output wording in a batch. |
+| `test-pdf-title.sh` | Independently verified image-backed PDF fixtures; Unicode title preservation in Info and XMP, XMP-only default title selection, and no generated title when the input is untitled. |
 | `test-scan-cleanup.sh` | Real PDF scan cleanup at gentle, standard, and strong strengths; real alpha-image/soft-mask input; mixed 0/90/180/270-degree page geometry; singular-page verbose wording and metrics summary; private success/failure metrics; page-size preservation; detailed and lossless quality paths; grayscale multipage output; refusal of non-image page structure; normal and verbose mixed-batch progress, separation, counts, and failure summaries. |
 | `test-scan-parallel.sh` | Independently validated controlled-worker overlap; explicit concurrency bounds; automatic `min(page count, 5)` selection; plural-page automatic/explicit worker wording; workload and worker metrics; ordered assembly; failed-page propagation and assembly suppression. |
 | `test-scan-clean-delegation.sh` | Discovery of the sibling or `PATH` cleanup engine; delegated mode, timeout, input/output, and metadata arguments; engine failure and timeout propagation; temporary-directory cleanup; missing dependency refusal. |

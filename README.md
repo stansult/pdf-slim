@@ -245,6 +245,8 @@ Both commands use Bash, GNU `timeout` (available as `timeout` or `gtimeout`),
   and Poppler (`pdfinfo`, `pdfimages`, `pdftotext`, `pdfdetach`, and
   `pdftocairo`).
 - Direct raster-image-to-PDF cleanup does not require Poppler.
+- PDF inputs with XMP metadata but no PDF Info title require `xmllint` to
+  check for an XMP title during scan cleanup.
 - The `all` PDF metadata mode additionally requires macOS `xattr`.
 
 Optional commands are checked only when requested features need them. The
